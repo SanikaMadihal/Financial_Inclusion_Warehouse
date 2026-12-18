@@ -1,0 +1,9 @@
+problem_id,name,source,description,n_keys
+S1,Duplicate payment rows,payments_*,"1,500 payment rows delivered twice (identical)",1500
+S2,Duplicate loan rows,loans,40 loan master rows appear twice,40
+S3,Missing month,loan_monthly,All snapshot rows for branch KA-02 in 2023-08 removed (627 rows),1
+S4,Mixed units,payments_upi_gateway,UPI gateway amounts are in paise (x100) from 2023-07-01 (168447 rows),168447
+S5,Negative amounts,payments_core,15 core payments with the sign flipped,15
+S6,Orphan payments,payments_core,30 payments pointing at non-existent loan ids,30
+S7,Decimal-shift outliers,payments_core,25 core payments multiplied by 10,25
+S8,Dirty branch codes,loans,120 loans with lower-case / padded branch codes (e.g. ' ka-02 '),120

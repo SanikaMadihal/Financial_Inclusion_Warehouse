@@ -1,0 +1,9 @@
+# Light theme: cream background, dark-brown/black text, blue as the accent.
+# Streamlit reads this file when you run `streamlit run dashboard/app.py` from the project root.
+[theme]
+base = "light"
+primaryColor = "#1F4E79"            # blue
+backgroundColor = "#FAF3E3"         # cream
+secondaryBackgroundColor = "#F1E6CC" # deeper cream (tabs, sidebar, metric cards)
+textColor = "#2B1D12"               # near-black brown
+font = "sans serif"

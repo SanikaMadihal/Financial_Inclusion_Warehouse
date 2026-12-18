@@ -1,0 +1,92 @@
+"""
+The pipeline grades itself.
+Reads the answer key (data/raw/seeded_problems.csv) and the failing keys of every RAW-layer test, then reports
+ - which tests flagged which seeded problem and what share of the planted rows they actually hit (recall)
+ - results for v1 tests only vs v1+v2
+ - failures that match NO seeded key  (= something the answer key does not explain -> investigate)
+ - a residual check on the FINAL tables: is the planted problem still visible after cleaning?
+"""
+import pandas as pd, sys
+from config import *
+from sqlrun import connect
+
+TREATMENT = {
+ "S1": "Dedupe on payment_id (stg_payments_dedup); removed rows are counted in stg_payments_log.",
+ "S2": "Dedupe on loan_id keeping first row (stg_loans). Only safe because duplicates are identical - a conflict test would be needed otherwise.",
+ "S3": "Complete loan x month spine; missing snapshot rows REBUILT from schedule + payments (row_source='rebuilt'); completeness test gates the marts.",
+ "S4": "Unit rule in cfg_unit_fix (UPI_GATEWAY, from 2023-07-01, divide by 100). Found by profiling the monthly average ticket, not by a row-level test.",
+ "S5": "Quarantined (quarantine_payments), not auto-corrected: a sign error is not proof the amount is otherwise right.",
+ "S6": "Quarantined. The real payment belongs to an unknown loan, so 30 loans stay slightly off; M15 shows the mismatch count equals the quarantine count (70 = 40 own + 30 orphan victims).",
+ "S7": "Quarantined (> 6 EMIs in one payment). Value is lost, not guessed.",
+ "S8": "UPPER(TRIM(branch_code)) in stg_loans.",
+}
+
+def load_key():
+    k = pd.read_csv(RAW_DIR / "seeded_problems.csv")
+    return {r.problem_id: (r["name"], set(str(r.key).split(";")), r.description) for _, r in k.iterrows()}
+
+def raw_failures(con):
+    f = pd.read_sql("SELECT f.test_id, f.bad_key, r.version, r.description FROM dq_failures f JOIN dq_results r USING(test_id) WHERE r.layer='raw'", con)
+    return f
+
+def scorecard(con, versions=("v1", "v2")):
+    key = load_key(); f = raw_failures(con)
+    f = f[f["version"].isin(versions)]
+    rows = []
+    for pid, (name, keys, desc) in key.items():
+        hit = f[f["bad_key"].isin(keys)]
+        by_test = hit.groupby("test_id")["bad_key"].nunique().sort_values(ascending=False)
+        union = set(hit["bad_key"])
+        recall = len(union & keys) / len(keys)
+        rows.append(dict(problem=pid, name=name, planted=len(keys), caught=len(union & keys), recall=recall,
+                         tests=", ".join(f"{t}({n:,})" for t, n in by_test.items()) or "-"))
+    return pd.DataFrame(rows), f
+
+def unexplained(con, f):
+    allkeys = set().union(*[v[1] for v in load_key().values()])
+    u = f[~f["bad_key"].isin(allkeys)]
+    return u.groupby(["test_id", "description"]).agg(n=("bad_key", "size"), sample=("bad_key", lambda s: ", ".join(list(s)[:3]))).reset_index()
+
+def residual(con):
+    key = load_key(); res = {}
+    def ids(p): return list(key[p][1])
+    con.execute("CREATE TEMP TABLE IF NOT EXISTS _k(problem TEXT, k TEXT)")
+    con.execute("DELETE FROM _k")
+    for p, (_, ks, _) in key.items(): con.executemany("INSERT INTO _k VALUES (?,?)", [(p, x) for x in ks])
+    q = lambda s: con.execute(s).fetchone()[0]
+    res["S1"] = q("SELECT COUNT(*) FROM (SELECT payment_id FROM fact_payment WHERE payment_id IN (SELECT k FROM _k WHERE problem='S1') GROUP BY 1 HAVING COUNT(*)>1)")
+    res["S2"] = q("SELECT COUNT(*) FROM (SELECT loan_id FROM dim_loan WHERE loan_id IN (SELECT k FROM _k WHERE problem='S2') GROUP BY 1 HAVING COUNT(*)<>1)")
+    res["S3"] = q(f"""SELECT ABS((SELECT COUNT(*) FROM stg_loans l WHERE l.branch_code='{MISSING_BRANCH_CODE}' AND l.cohort_month <= '{MISSING_MONTH[:7]}')
+                  - (SELECT COUNT(*) FROM fact_loan_month f JOIN dim_branch b USING(branch_key) WHERE b.branch_code='{MISSING_BRANCH_CODE}' AND f.date_key={MISSING_MONTH.replace('-','')}))""")
+    res["S4"] = q("SELECT COUNT(*) FROM fact_payment f JOIN dim_loan l USING(loan_id) WHERE f.payment_id IN (SELECT k FROM _k WHERE problem='S4') AND f.amount_inr > 6*l.emi_amount")
+    for p in ("S5", "S6", "S7"):
+        res[p] = q(f"SELECT COUNT(*) FROM fact_payment WHERE payment_id IN (SELECT k FROM _k WHERE problem='{p}')")
+    res["S8"] = q("SELECT COUNT(*) FROM stg_loans WHERE loan_id IN (SELECT k FROM _k WHERE problem='S8') AND branch_code NOT IN (SELECT branch_code FROM dim_branch)")
+    return res
+
+def to_md(sc, title, extra=""):
+    lines = [f"### {title}", "", "| ID | Problem | Planted | Caught | Recall | Flagged by (rows hit) |", "|---|---|--:|--:|--:|---|"]
+    for r in sc.itertuples():
+        lines.append(f"| {r.problem} | {r.name} | {r.planted:,} | {r.caught:,} | {r.recall:.0%} | {r.tests} |")
+    return "\n".join(lines) + "\n" + extra
+
+def main(con=None):
+    con = con or connect()
+    sc1, f1 = scorecard(con, ("v1",)); sc2, f2 = scorecard(con, ("v1", "v2"))
+    un = unexplained(con, f2); res = residual(con)
+    md = ["# Seeded-problem scorecard (generated by src/score_seeded.py)", "",
+          "Recall = share of planted rows/keys that at least one failing RAW-layer test pointed at.", "",
+          to_md(sc1, "A. v1 tests only (generic checklist, R01-R20)"), "",
+          to_md(sc2, "B. v1 + v2 tests (all raw-layer tests)"), "",
+          "### C. After cleaning: is the planted problem still in the final tables? (0 = gone)", "",
+          "| ID | Residual in marts | What the pipeline did |", "|---|--:|---|"]
+    for p in sorted(res): md.append(f"| {p} | {res[p]:,} | {TREATMENT[p]} |")
+    md += ["", "### D. Failing raw-test keys that match NO planted problem", ""]
+    md += ["None - every failure is explained by the answer key."] if un.empty else \
+          ["| Test | Rows | Sample keys |", "|---|--:|---|"] + [f"| {r.test_id} | {r.n:,} | {r.sample} |" for r in un.itertuples()]
+    (OUT_DIR / "scorecard.md").write_text("\n".join(md) + "\n")
+    print("\n".join(md))
+    return sc1, sc2, un, res
+
+if __name__ == "__main__":
+    main()

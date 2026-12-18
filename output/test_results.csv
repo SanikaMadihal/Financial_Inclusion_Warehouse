@@ -1,0 +1,45 @@
+test_id,layer,version,gate,description,rows_failed,status
+R01,raw,v1,0,loans: loan_id is unique,40,FAIL
+R02,raw,v1,0,loans: no nulls in key columns,0,PASS
+R03,raw,v1,0,"loans: amount, tenure and EMI are positive",0,PASS
+R04,raw,v1,0,loans: disbursement date inside expected window,0,PASS
+R05,raw,v1,0,"loans: branch_code has the form XX-NN (upper case, no spaces)",120,FAIL
+R06,raw,v1,0,payments: payment_id is unique (both sources),1500,FAIL
+R07,raw,v1,0,payments: amount is positive,15,FAIL
+R08,raw,v1,0,payments: loan_id exists in loans (referential integrity),30,FAIL
+R09,raw,v1,0,payments: channel is one of CASH / UPI / BANK_TRANSFER,0,PASS
+R10,raw,v1,0,payments: date inside the data window,0,PASS
+R11,raw,v1,0,payments: not dated before the loan was disbursed,0,PASS
+R12,raw,v1,0,payments: no nulls in key columns,0,PASS
+R13,raw,v1,0,"payments: UPI only arrives via the gateway, cash/bank only via core",0,PASS
+R14,raw,v1,0,"loan_monthly: (loan_id, month_end) is unique",0,PASS
+R15,raw,v1,0,loan_monthly: instalments paid never exceed instalments due,0,PASS
+R16,raw,v1,0,loan_monthly: days past due is not negative,0,PASS
+R17,raw,v1,0,loan_monthly: principal outstanding between 0 and loan amount,0,PASS
+R18,raw,v1,0,loan_monthly: loan_id exists in loans,0,PASS
+R19,raw,v1,0,loan_monthly: due and paid amounts are not negative,0,PASS
+R20,raw,v1,0,loan_monthly: month_end really is a month-end,0,PASS
+R21,raw,v2,0,loan_monthly: every branch has snapshot rows for every month since its first loan (completeness),1,FAIL
+R22,raw,v2,0,payments: no payment above 6 EMIs of its loan or above the loan's total repayable (profiling showed real payments max out at 4 EMIs),168995,FAIL
+M01,mart,v1,1,dim_loan: loan_id unique,0,PASS
+M02,mart,v1,1,dim_branch: branch_code unique and exactly 30 branches,0,PASS
+M03,mart,v1,1,fact_payment: grain - payment_id unique,0,PASS
+M04,mart,v1,1,fact_payment: every foreign key resolves to a dimension row,0,PASS
+M05,mart,v1,1,"fact_loan_month: grain - (loan_id, date_key) unique",0,PASS
+M06,mart,v1,1,fact_loan_month: every foreign key resolves to a dimension row,0,PASS
+M07,mart,v1,1,fact_payment: amount is positive,0,PASS
+M08,mart,v1,1,fact_loan_month: principal outstanding between 0 and loan amount,0,PASS
+M09,mart,v1,1,"fact_loan_month: paid <= due, DPD >= 0",0,PASS
+M10,mart,v1,1,fact_payment: no payment above 6 EMIs or above the loan's total repayable (unit / decimal check),0,PASS
+M11,mart,v1,1,fact_loan_month: no branch x month is missing (completeness),0,PASS
+M12,mart,v1,1,fact_loan_month: no gaps inside any loan's history (rows = months on book + 1),0,PASS
+M13,mart,v1,1,reconciliation: raw payment rows = clean + duplicates removed + quarantined; fact_payment = clean,0,PASS
+M14,mart,v1,1,reconciliation: total rupees in fact_payment vs fact_loan_month.amount_paid within 0.1%,0,PASS
+M15,mart,v1,1,recompute: loans whose reported DPD disagrees with DPD recomputed from payments <= quarantined payments,0,PASS
+M16,mart,v1,1,"kpi_digital_month: shares in [0,1] and no month missing between first and last",0,PASS
+M17,mart,v1,1,kpi_ticket_channel_month: monthly avg ticket per channel never swings more than 3x (unit check),0,PASS
+M18,mart,v1,1,kpi_par_month: 0 <= PAR90 <= PAR30 <= 1,0,PASS
+M19,mart,v1,1,"rebuilt snapshot rows are under 0.5% of all rows (rebuild is the exception, not the rule)",0,PASS
+M20,mart,v1,1,kpi_ce_branch_month: collection efficiency between 0 and 1.5 for every branch-month,0,PASS
+M21,mart,v1,1,fact_loan_month: days past due cannot exceed days since disbursement (catches unit bugs in DPD),0,PASS
+M22,mart,v1,1,"trust tables reconcile: rows, rebuilt rows, raw/duplicate/quarantined payment counts match the facts and the staging log",0,PASS

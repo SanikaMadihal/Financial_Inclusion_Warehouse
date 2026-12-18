@@ -1,0 +1,5 @@
+data/raw/
+data/warehouse.db
+.venv/
+__pycache__/
+*.pyc

@@ -1,0 +1,9 @@
+finding_id,finding
+P1,40 loan_ids are duplicated in loans.csv
+P2,"1,500 payment_ids are duplicated across the payment files"
+P3,15 payments have an amount <= 0
+P4,"UPI_GATEWAY average ticket jumps 101x in 2023-07 (looks like a unit change, e.g. rupees -> paise)"
+P5,"168,995 payments are more than 6x the loan's EMI"
+P6,30 payments reference a loan_id that does not exist
+P7,120 loans have a branch_code that is not clean XX-NN (51 variants; 81 raw vs 30 real branches)
+P8,Branch KA-02 has 0 snapshot rows in 2023-08 vs ~632 in neighbouring months
