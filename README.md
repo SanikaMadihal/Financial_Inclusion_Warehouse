@@ -5,7 +5,7 @@ A reproducible analytics project that turns synthetic microfinance loan and paym
 ![Portfolio health dashboard](docs/dashboard_1_portfolio_health.png)
 
 ---
-## ✨ Key Features
+##  Key Features
 
 - **Repeatable analytics pipeline:** Generates synthetic data, loads and profiles it, runs data-quality checks, builds warehouse models, and computes KPIs.
 - **Trust labels for metrics:** Tracks rebuilt, corrected, removed, and unreconciled records so dashboard users can assess the data behind each view.
@@ -13,7 +13,7 @@ A reproducible analytics project that turns synthetic microfinance loan and paym
 - **Self-checking data quality:** Includes 44 checks across raw and modeled data, plus mutation checks that verify gate tests catch deliberately broken data.
 
 ---
-## 🛠️ Tech Stack
+##  Tech Stack
 
 - **Application and data pipeline:** Python 3.10+, pandas, NumPy
 - **Dashboard and visualization:** Streamlit, Altair, Matplotlib
@@ -21,7 +21,7 @@ A reproducible analytics project that turns synthetic microfinance loan and paym
 - **Testing:** SQL-based data-quality checks and Python mutation checks
 
 ---
-## 🚀 Getting Started
+##  Getting Started
 
 ### Prerequisites
 
@@ -60,7 +60,7 @@ A reproducible analytics project that turns synthetic microfinance loan and paym
    Open the local URL printed by Streamlit in your browser.
 
 ---
-## 📖 Usage
+##  Usage
 
 Run the end-to-end pipeline, then open the dashboard:
 
@@ -76,14 +76,14 @@ python tests/mutation_check.py
 ```
 
 ---
-## 🏗️ Architecture
+##  Architecture
 
 The pipeline generates synthetic loan, payment, and monthly loan data; loads it into SQLite; profiles and tests the raw records; then applies SQL staging and warehouse models. KPI queries and trust-label queries feed the Streamlit dashboard and the reports in `output/`.
 
 See the [warehouse schema diagram](docs/schema.png), [KPI definitions](docs/KPI_definitions.md), and [project write-up](docs/writeup.md).
 
 ---
-## 🗺️ Roadmap
+##  Roadmap
 
 - [x] Synthetic data generation and SQLite warehouse
 - [x] SQL staging, marts, and KPI models
@@ -93,7 +93,7 @@ See the [warehouse schema diagram](docs/schema.png), [KPI definitions](docs/KPI_
 - [ ] Deploy the dashboard for public access
 
 ---
-## 🤝 Contributing
+##  Contributing
 
 Contributions are welcome. Open an issue to discuss a change, or submit a pull request.
 
@@ -104,6 +104,6 @@ Contributions are welcome. Open an issue to discuss a change, or submit a pull r
 5. Open a pull request.
 
 ---
-## 📄 License
+##  License
 
 No license has been specified yet. Please contact the repository owner before reusing or distributing this project.
